@@ -1,0 +1,7 @@
+node_modules
+dist
+.vercel
+.astro
+.cache
+*.log
+.DS_Store
