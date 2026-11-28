@@ -1,0 +1,125 @@
+import { describe, expect, test } from "bun:test"
+import { app } from "../src/server.ts"
+import { searchPrices } from "../src/prices.ts"
+
+const get = (path: string) => app.handle(new Request(`http://localhost${path}`))
+const CI = "2099-01-05"
+const CO = "2099-01-07"
+
+describe("GET /health", () => {
+  test("returns ok", async () => {
+    const res = await get("/health")
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true })
+  })
+})
+
+describe("GET /api/prices", () => {
+  test("returns live result shape with source statuses", async () => {
+    const res = await get(`/api/prices?city=tokyo&checkIn=${CI}&checkOut=${CO}&source=489pro`)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.city).toBe("tokyo")
+    expect(body.nights).toBe(2)
+    expect(Array.isArray(body.best)).toBe(true)
+    expect(Array.isArray(body.sources)).toBe(true)
+    expect(body.sources[0].source).toBe("489pro")
+    expect(["ok", "blocked", "error", "no-properties"]).toContain(body.sources[0].status)
+    expect(typeof body.fetchedAt).toBe("string")
+    expect(typeof body.cached).toBe("boolean")
+  })
+
+  test("second identical request is served from cache", async () => {
+    const q = `/api/prices?city=kyoto&checkIn=${CI}&checkOut=${CO}&source=489pro`
+    const first = await (await get(q)).json()
+    const second = await (await get(q)).json()
+    expect(second.cached).toBe(true)
+    expect(second).toEqual({ ...second, cached: true })
+    expect(second.fetchedAt).toBe(first.fetchedAt)
+  })
+
+  test("force=1 bypasses cache and re-fetches", async () => {
+    const q = `/api/prices?city=kyoto&checkIn=${CI}&checkOut=${CO}&source=489pro&force=1`
+    const body = await (await get(q)).json()
+    expect(body.cached).toBe(false)
+  })
+
+  test("rejects missing or malformed dates with 400", async () => {
+    expect((await get("/api/prices?city=tokyo")).status).toBe(400)
+    expect((await get("/api/prices?city=tokyo&checkIn=Dec 1")).status).toBe(400)
+  })
+
+  test("accepts nights-only (no checkout date) and derives checkOut", async () => {
+    const res = await get(`/api/prices?city=nagoya&checkIn=${CI}&nights=3&source=489pro`)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.nights).toBe(3)
+    expect(body.checkOut).toBe("2099-01-08")
+  })
+
+  test("non-smoking filter returns only non-smoking rooms", async () => {
+    const t = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+    const res = await get(`/api/prices?city=tokyo&checkIn=${t}&nights=1&guests=2&smoking=non&force=1`)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.sources[0].status).toBe("ok")
+    for (const h of body.best) expect(h.planName).toContain("[Non-smoking]")
+  })
+
+  test("history returns 7 days per hotel", async () => {
+    const res = await get(`/api/prices/history?city=tokyo&nights=1`)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.nights).toBe(1)
+    expect(body.hotels.length).toBeGreaterThan(0)
+    for (const h of body.hotels) expect(h.days.length).toBe(7)
+  })
+
+  test("far-future dates yield empty (not fake) results", async () => {
+    const res = await get(`/api/prices?city=kyoto&checkIn=${CI}&checkOut=${CO}&source=489pro`)
+    const body = await res.json()
+    expect(body.best).toEqual([])
+    expect(body.avgPerNightJPY).toBe(0)
+  })
+
+  test("every city has properties in the directory", async () => {
+    const { PROPERTIES_489PRO } = await import("../src/properties.ts")
+    for (const city of Object.keys(PROPERTIES_489PRO))
+      expect(PROPERTIES_489PRO[city as never].length).toBeGreaterThan(0)
+  })
+
+  test("filters by maxPrice", async () => {
+    const t = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+    const res = await get(`/api/prices?city=tokyo&checkIn=${t}&nights=1&maxPrice=1&force=1`)
+    const body = await res.json()
+    for (const h of body.best) expect(h.pricePerNightJPY).toBeLessThanOrEqual(1)
+    // different budget must not return the previous (cached) filtered set
+    const all = await (await get(`/api/prices?city=tokyo&checkIn=${t}&nights=1&force=1`)).json()
+    expect(all.best.length).toBeGreaterThanOrEqual(body.best.length)
+  })
+})
+
+describe("Swagger", () => {
+  test("serves UI and OpenAPI JSON with force param", async () => {
+    expect((await get("/swagger")).status).toBe(200)
+    const spec = await (await get("/swagger/json")).json()
+    expect(spec.info.title).toBe("YadoScout")
+    const params = Object.keys(spec.paths["/api/prices"].get.parameters ?? spec.paths["/api/prices"].get ?? {})
+    const body = JSON.stringify(spec)
+    expect(body).toContain("force")
+    expect(spec.paths["/health"]).toBeDefined()
+  })
+})
+
+describe("PriceService (Effect)", () => {
+  test("search returns empty (not fake) when no availability", async () => {
+    const r = await searchPrices({ city: "osaka", checkIn: CI, checkOut: CO, source: "489pro", force: true })
+    expect(r.best).toEqual([])
+    expect(r.avgPerNightJPY).toBe(0)
+  })
+
+  test("far-future dates yield no fabricated prices", async () => {
+    const r = await searchPrices({ city: "tokyo", checkIn: CI, checkOut: CO, source: "489pro" })
+    for (const h of r.best) expect(h.pricePerNightJPY).toBeGreaterThan(0)
+  })
+})

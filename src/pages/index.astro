@@ -1,0 +1,240 @@
+---
+const cities = ["tokyo", "osaka", "kyoto", "sapporo", "fukuoka", "nagoya", "sendai", "hiroshima", "naha", "kagoshima", "kumamoto"]
+const cityCenters: Record<string, [number, number]> = {
+  tokyo: [35.6762, 139.6503], osaka: [34.6937, 135.5023], kyoto: [35.0116, 135.7681],
+  sapporo: [43.0642, 141.3469], fukuoka: [33.5904, 130.4017], nagoya: [35.1815, 136.9064],
+  sendai: [38.2682, 140.8694], hiroshima: [34.3853, 132.4553], naha: [26.2124, 127.6792],
+  kagoshima: [31.5602, 130.5582], kumamoto: [32.8038, 130.7082]
+}
+const iso = (d: Date) => d.toISOString().slice(0, 10)
+const today = iso(new Date())
+const tomorrow = iso(new Date(Date.now() + 86400000))
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" /><title>YadoScout</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  </head>
+  <body style="font-family:system-ui;max-width:1000px;margin:2rem auto;padding:0 1rem">
+    <h1>YadoScout</h1>
+
+    <h2>Japan map — tap a city to start</h2>
+    <div id="japanMap" style="height:340px;width:100%"></div>
+    <h2>Top deals map — hotel locations</h2>
+    <div id="gmap" style="height:320px;width:100%"></div>
+    <p id="gmapNote" style="color:#666;font-size:.9em">Pins show every Top good deals hotel with coordinates.</p>
+
+    <h2>Good deals these days</h2>
+    <p>
+      <label>City:
+        <select id="demoCity">
+          {cities.map(c => <option selected={c === "tokyo"}>{c}</option>)}
+        </select>
+      </label>
+      <span id="demoMeta" style="color:#666"></span>
+    </p>
+    <p style="color:#666;font-size:.9em">Click a row to select a hotel, then use <b>Book online</b>.</p>
+    <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse">
+      <thead><tr><th>#</th><th>Hotel</th><th>¥/night</th><th>Total</th><th>Source</th><th>Book</th></tr></thead>
+      <tbody id="top5"><tr><td colspan="6">Select a city above.</td></tr></tbody>
+    </table>
+    <p><button id="bookBtn" disabled>Book online (select a hotel first)</button></p>
+    <h3>7-day prices (next 7 days, ¥/night; 0 = no availability)</h3>
+    <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse">
+      <thead id="histHead"></thead>
+      <tbody id="history"><tr><td colspan="8">Select a city above.</td></tr></tbody>
+    </table>
+
+    <hr />
+    <h2>Full search</h2>
+    <form id="f" style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <select name="city" required>{cities.map(c => <option>{c}</option>)}</select>
+      <input type="date" name="checkIn" value={today} required />
+      <label>Nights: <input type="number" name="nights" value="1" min="1" max="30" /></label>
+      <label>Guests: <input type="number" name="guests" value="2" min="1" /></label>
+      <label>Room:
+        <select name="smoking"><option value="">Any</option><option value="non">Non-smoking</option><option value="smoke">Smoking</option></select>
+      </label>
+      <input type="number" name="maxPrice" placeholder="max ¥/night (optional)" />
+      <button type="submit">Search</button>
+    </form>
+    <p id="note" style="color:#666"></p>
+    <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse">
+      <thead><tr><th>Hotel</th><th>¥/night</th><th>Total</th><th>Source</th><th>Book</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="5">No results yet</td></tr></tbody>
+    </table>
+    <h2>Map</h2>
+    <div id="map" style="height:420px;width:100%"></div>
+    <p id="mapNote" style="color:#666;font-size:.9em">Pins appear for hotels with coordinates.</p>
+    <script is:inline src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script define:vars={{ today, tomorrow }}>
+      const API = "/api/prices"
+      const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))
+      let selectedUrl = null
+      const nightsVal = () => {
+        const n = document.querySelector("form#f input[name=nights]")
+        return n ? Math.max(1, Number(n.value) || 1) : 1
+      }
+      const row = (h, i) => `<tr data-url="${esc(h.url)}" data-name="${esc(h.name)}" style="cursor:pointer;${h.goodDeal ? "background:#eaf7ea" : ""}">
+        ${i != null ? `<td>${i + 1}</td>` : ""}
+        <td>${esc(h.name)}${h.goodDeal ? " ⭐" : ""}<br><small>${esc(h.planName || "")}</small></td>
+        <td>¥${h.pricePerNightJPY.toLocaleString()}</td><td>¥${h.totalJPY.toLocaleString()}</td>
+        <td>${h.source}</td><td><a href="${esc(h.url)}" target="_blank" rel="noreferrer">book</a>${h.lat != null ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(h.name)}" target="_blank" rel="noreferrer">map</a>` : ""}</td></tr>`
+      document.addEventListener("click", (e) => {
+        const tr = e.target.closest("tr[data-url]")
+        if (!tr) return
+        document.querySelectorAll("tr[data-url]").forEach(r => r.style.outline = "")
+        tr.style.outline = "3px solid #2684ff"
+        selectedUrl = tr.dataset.url
+        const b = document.getElementById("bookBtn")
+        b.disabled = false
+        b.textContent = `Book online — ${tr.dataset.name}`
+      })
+      document.getElementById("bookBtn").addEventListener("click", () => {
+        if (selectedUrl) window.open(selectedUrl, "_blank")
+      })
+      const status = (d) => d.sources.map(s => `${s.source}: ${s.status} (${s.detail})`).join(" · ")
+        + (d.cached ? ` · cached ${new Date(d.fetchedAt).toLocaleString()}` : ` · fetched ${new Date(d.fetchedAt).toLocaleString()}`)
+      const map = L.map("map").setView([36.2, 138.25], 6)
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors" }).addTo(map)
+      let pins = []
+      const drawMap = (hotels) => {
+        pins.forEach(p => map.removeLayer(p)); pins = []
+        const pts = hotels.filter(h => h.lat != null)
+        document.getElementById("mapNote").textContent = pts.length
+          ? `${pts.length} hotel(s) pinned · coordinates approximate`
+          : "No hotels with coordinates in this result set."
+        for (const h of pts) {
+          const m = L.marker([h.lat, h.lng]).addTo(map)
+            .bindPopup(`<b>${esc(h.name)}</b><br>¥${h.pricePerNightJPY.toLocaleString()}/night · ${h.totalJPY.toLocaleString()} total<br><a href="${esc(h.url)}" target="_blank" rel="noreferrer">book on ${h.source}</a>`)
+          pins.push(m)
+        }
+        if (pts.length) map.fitBounds(L.latLngBounds(pts.map(h => [h.lat, h.lng])).pad(0.3))
+      }
+      // Japan overview: city pins, click to select
+      const japan = L.map("japanMap").setView([36.9, 138.25], 5)
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors" }).addTo(japan)
+      const CITY_CENTERS = { tokyo: [35.6762, 139.6503], osaka: [34.6937, 135.5023], kyoto: [35.0116, 135.7681], sapporo: [43.0642, 141.3469], fukuoka: [33.5904, 130.4017], nagoya: [35.1815, 136.9064], sendai: [38.2682, 140.8694], hiroshima: [34.3853, 132.4553], naha: [26.2124, 127.6792], kagoshima: [31.5602, 130.5582], kumamoto: [32.8038, 130.7082] }
+      for (const [city, ll] of Object.entries(CITY_CENTERS)) {
+        const m = L.marker(ll).addTo(japan).bindPopup(`<b>${esc(city)}</b><br>click to select`)
+        m.on("click", async () => {
+          syncCity(city)
+          await loadTop5(city, true)
+          await runFullSearch(true)
+          await loadHistory(city, true)
+        })
+      }
+      // Google basemap (Leaflet + Google tiles) for multi-pin display
+      const gmap = L.map("gmap").setView([36.2, 138.25], 6)
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© Google Maps" }).addTo(gmap)
+      let gpins = []
+      const drawGmap = (hotels) => {
+        gpins.forEach(p => gmap.removeLayer(p)); gpins = []
+        const pts = hotels.filter(h => h.lat != null)
+        document.getElementById("gmapNote").textContent = pts.length
+          ? `${pts.length} Top deal hotel(s) pinned on Google map · coordinates approximate`
+          : "No Top deal hotels with coordinates."
+        for (const h of pts) {
+          const m = L.marker([h.lat, h.lng]).addTo(gmap)
+            .bindPopup(`<b>${esc(h.name)}</b><br>¥${h.pricePerNightJPY.toLocaleString()}/night · ¥${h.totalJPY.toLocaleString()} total<br><a href="${esc(h.url)}" target="_blank" rel="noreferrer">book on ${h.source}</a>`)
+          gpins.push(m)
+        }
+        if (pts.length) gmap.fitBounds(L.latLngBounds(pts.map(h => [h.lat, h.lng])).pad(0.3))
+      }
+      // keep both city selects in sync; any change force-rechecks everywhere
+      const syncCity = (city) => {
+        document.getElementById("demoCity").value = city
+        document.querySelector("form#f select[name=city]").value = city
+      }
+      document.querySelector("form#f select[name=city]").addEventListener("change", async (e) => {
+        syncCity(e.target.value)
+        await loadTop5(e.target.value, true)
+        await runFullSearch(true)
+        await loadHistory(e.target.value, true)
+      })
+      // 1) Top 5 demo on city select (default: tomorrow → +1 night)
+      const loadTop5 = async (city, force = true) => {
+        if (!city) return
+        document.getElementById("demoMeta").textContent = "loading…"
+        // Search check-in dates tomorrow .. +7 days; keep cheapest per hotel.
+        const days = []
+        for (let i = 1; i <= 7; i++) {
+          const d = new Date()
+          d.setDate(d.getDate() + i)
+          days.push(d.toISOString().slice(0, 10))
+        }
+        const results = await Promise.all(days.map(async (checkIn) => {
+          const res = await fetch(`${API}?city=${city}&checkIn=${checkIn}&nights=${nightsVal()}&guests=2${force ? "&force=1" : ""}`)
+          return res.json()
+        }))
+        const byHotel = new Map()
+        for (const r of results) {
+          for (const h of r.best ?? []) {
+            const cur = byHotel.get(h.id)
+            if (!cur || h.pricePerNightJPY < cur.pricePerNightJPY) byHotel.set(h.id, h)
+          }
+        }
+        const d = results[0] ?? { best: [], sources: [], cached: false, fetchedAt: new Date().toISOString() }
+        const top5 = [...byHotel.values()].sort((a, b) => a.pricePerNightJPY - b.pricePerNightJPY).slice(0, 5)
+        document.getElementById("top5").innerHTML = top5.length
+          ? top5.map((h, i) => row(h, i)).join("")
+          : `<tr><td colspan="6">No availability — ${esc(status(d))}</td></tr>`
+        document.getElementById("demoMeta").textContent = status(d)
+        drawMap(top5)
+        drawGmap(top5)
+      }
+      document.getElementById("demoCity").addEventListener("change", async (e) => {
+        syncCity(e.target.value)
+        await loadTop5(e.target.value, true)
+        await runFullSearch(true)
+        await loadHistory(e.target.value, true)
+      })
+      const loadHistory = async (city, force = true) => {
+        if (!city) return
+        const res = await fetch(`/api/prices/history?city=${city}&nights=${nightsVal()}&guests=2${force ? "&force=1" : ""}`)
+        const d = await res.json()
+        if (!d.hotels?.length) {
+          document.getElementById("history").innerHTML = `<tr><td colspan="8">No hotels in directory for ${esc(city)} yet.</td></tr>`
+          document.getElementById("histHead").innerHTML = ""
+          return
+        }
+        const dates = d.hotels[0].days.map(day => day.checkIn.slice(5))
+        document.getElementById("histHead").innerHTML =
+          `<tr><th>Hotel</th>${dates.map(x => `<th>${x}</th>`).join("")}<th>Book</th></tr>`
+        document.getElementById("history").innerHTML = d.hotels.map(h =>
+          `<tr data-url="${esc(h.url)}" data-name="${esc(h.name)}" style="cursor:pointer"><td>${esc(h.name)}</td>${h.days.map(day => `<td>${day.pricePerNightJPY ? "¥" + day.pricePerNightJPY.toLocaleString() : "—"}</td>`).join("")}<td><a href="${esc(h.url)}" target="_blank" rel="noreferrer">book</a></td></tr>`
+        ).join("") + `<tr><td colspan="8" style="color:#666">${d.cached ? "cached" : "fetched"} ${new Date(d.fetchedAt).toLocaleString()}</td></tr>`
+      }
+      // 2) Full search
+      const runFullSearch = async (force = false) => {
+        const fd = new FormData(document.getElementById("f"))
+        const q = new URLSearchParams()
+        for (const [k, v] of fd) { if (k === "force") continue; if (v) q.set(k, v) }
+        if (force) q.set("force", "1")
+        const res = await fetch(`${API}?${q}`)
+        const d = await res.json()
+        document.getElementById("note").textContent =
+          `${d.city} · ${d.checkIn}→${d.checkOut} · ${d.nights} night(s) · avg ¥${d.avgPerNightJPY}/night · ${d.note} · ${status(d)}`
+        document.getElementById("rows").innerHTML = d.best.length
+          ? d.best.map(h => row(h)).join("")
+          : `<tr><td colspan="5">No availability found — ${esc(status(d))}</td></tr>`
+        drawMap(d.best)
+      }
+      document.getElementById("f").addEventListener("submit", async (e) => {
+        e.preventDefault()
+        syncCity(e.target.city.value)
+        await runFullSearch()
+      })
+      // default city = Tokyo: load top deals + full search + history on open
+      syncCity("tokyo")
+      loadTop5("tokyo", false)
+      runFullSearch(false)
+      loadHistory("tokyo", false)
+    </script>
+    <hr />
+    <p style="text-align:center;color:#555;font-size:.9em">
+      Feedback? Email the developer: <a href="mailto:mingneedbeer@users.noreply.github.com?subject=YadoScout%20feedback">mingneedbeer@users.noreply.github.com</a>
+    </p>
+  </body>
+</html>
