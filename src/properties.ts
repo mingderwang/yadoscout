@@ -37,7 +37,8 @@ export const PROPERTIES_489PRO: Record<typeof City.Type, Array<Property>> = {
   ],
   sapporo: [
     { code: "relief-sapporo", name: "Hotel Relief Sapporo Susukino", lat: 43.0509, lng: 141.3555, group: "s" },
-    { code: "air-terminal-hotel", name: "Air Terminal Hotel", lat: 42.6981, lng: 141.6924, group: "s" }
+    { code: "air-terminal-hotel", name: "Air Terminal Hotel", lat: 42.6981, lng: 141.6924, group: "s" },
+    { code: "noboribetsu-grand-hotel", name: "Noboribetsu Grand Hotel", lat: 42.4948853, lng: 141.1436714, group: "s" }
   ],
   fukuoka: [
     { code: "halrotto-fukuokahakata", name: "Hotel Halrotto Fukuoka Hakata", lat: 33.5878, lng: 130.4251, group: "s" },
@@ -46,10 +47,12 @@ export const PROPERTIES_489PRO: Record<typeof City.Type, Array<Property>> = {
   nagoya: [
     { code: "anshinoyado-nagoya", name: "Anshin oyado Nagoya (Sakae)", lat: 35.1700033, lng: 136.9037693, group: "anshinoyado" },
     { code: "0565356611", name: "MEITETSU Toyota Hotel", lat: 35.0872369, lng: 137.1562178, group: "s" },
-    { code: "arcriche-toyohashi", name: "Hotel Arcriche Toyohashi", lat: 34.7926327, lng: 137.3401521, group: "s" }
+    { code: "arcriche-toyohashi", name: "Hotel Arcriche Toyohashi", lat: 34.7926327, lng: 137.3401521, group: "s" },
+    { code: "atinnhotel", name: "At Inn Hotel Toyotashi Station", lat: 34.7626409, lng: 137.3812062, group: "s" }
   ],
   sendai: [
-    { code: "zaoshikinohotel", name: "Zao Shiki no Hotel", lat: 38.113246, lng: 140.53776, group: "s" }
+    { code: "zaoshikinohotel", name: "Zao Shiki no Hotel", lat: 38.113246, lng: 140.53776, group: "s" },
+    { code: "chikusenso", name: "Chikusenso Onsen (Zao)", lat: 38.113246, lng: 140.53776, group: "s" }
   ],
   hiroshima: [
     { code: "hh-morris", name: "Higashi Hiroshima Green Hotel Morris", lat: 34.4162727, lng: 132.736166, group: "ghmorris" }
