@@ -158,17 +158,20 @@ export class PriceService extends Context.Service<PriceService, {
         const today = new Date().toISOString().slice(0, 10)
         const hotels: Array<typeof HotelHistory.Type> = []
         for (const p of PROPERTIES_489PRO[city]) {
-          const days = []
-          for (let i = 0; i < 7; i++) {
-            const checkIn = plusDays(today, i)
-            const r = yield* fetch489pro(city, checkIn, nights, guests)
-            const h = r.hotels.find((x) => x.id === `489pro-${p.code}`)
-            days.push({
-              checkIn,
-              pricePerNightJPY: h ? h.pricePerNightJPY : 0,
-              totalJPY: h ? h.totalJPY : 0
-            })
-          }
+          const dayResults = yield* Effect.all(
+            Array.from({ length: 7 }, (_, i) => plusDays(today, i)).map((checkIn) =>
+              Effect.map(fetch489pro(city, checkIn, nights, guests), (r) => ({
+                checkIn,
+                h: r.hotels.find((x) => x.id === `489pro-${p.code}`)
+              }))
+            ),
+            { concurrency: 7 }
+          )
+          const days = dayResults.map(({ checkIn, h }) => ({
+            checkIn,
+            pricePerNightJPY: h ? h.pricePerNightJPY : 0,
+            totalJPY: h ? h.totalJPY : 0
+          }))
           hotels.push({
             id: `489pro-${p.code}`,
             name: p.name,
