@@ -11,18 +11,14 @@
       <span id="loginMsg" style="color:#555"></span>
     </div>
     <hr />
-    <h2>Add city / hotel</h2>
-    <p style="color:#666;font-size:.9em">Find a hotel's booking-page slug (the code in 489pro-x.com/en/GROUP/CODE/search/), then add it here. New city names are created automatically.</p>
-    <form id="add" style="display:flex;gap:.5rem;flex-wrap:wrap">
-      <input name="city" placeholder="city (e.g. okayama)" required />
-      <input name="code" placeholder="code (e.g. hotel-abc)" required />
-      <input name="name" placeholder="hotel name" required />
-      <input name="lat" type="number" step="any" placeholder="lat" required />
-      <input name="lng" type="number" step="any" placeholder="lng" required />
-      <input name="group" placeholder="group (default s)" />
-      <button type="submit">Add</button>
-    </form>
-    <p id="addMsg" style="color:#555"></p>
+    <h2>Scan a city</h2>
+    <p style="color:#666;font-size:.9em">Type a city name — the server searches 489pro-x for its booking pages, verifies each one live, geocodes them, and caches the result. New cities appear in the home page selection automatically.</p>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
+      <input id="scanCity" placeholder="city (e.g. okayama)" />
+      <button id="scanBtn" type="button">Scan city</button>
+      <span id="scanMsg" style="color:#555"></span>
+    </div>
+    <div id="scanResults" style="margin-top:.5rem"></div>
     <h2>Database</h2>
     <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse">
       <thead><tr><th>City</th><th>Hotels</th><th>Codes</th></tr></thead>
@@ -62,15 +58,28 @@
           .map(([city, props]) => `<tr><td>${esc(city)}</td><td>${props.length}</td><td>${props.map(p => esc(p.code)).join(", ")}</td></tr>`)
           .join("") || `<tr><td colspan="3">No cities yet.</td></tr>`
       }
-      document.getElementById("add").addEventListener("submit", async (e) => {
-        e.preventDefault()
-        const fd = new FormData(e.target)
-        const body = Object.fromEntries(fd)
-        body.lat = Number(body.lat); body.lng = Number(body.lng)
-        const res = await fetch("/api/properties", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      document.getElementById("scanBtn").addEventListener("click", async () => {
+        const city = document.getElementById("scanCity").value.trim().toLowerCase()
+        if (!city) return
+        const btn = document.getElementById("scanBtn")
+        btn.disabled = true
+        document.getElementById("scanMsg").textContent = `scanning ${city}… (20–40s, verified live)`
+        document.getElementById("scanResults").innerHTML = ""
+        const res = await fetch("/api/cities/scan", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ city })
+        })
         const d = await res.json()
-        document.getElementById("addMsg").textContent = res.ok ? `✓ ${d.message}` : `✗ ${d.error || d}`
-        if (res.ok) { e.target.reset(); loadDb() }
+        btn.disabled = false
+        if (!res.ok) {
+          document.getElementById("scanMsg").textContent = `✗ ${d.error || "scan failed"}`
+          return
+        }
+        document.getElementById("scanMsg").textContent =
+          `${d.city}: ${d.hotels.filter(h => h.added).length} added, ${d.hotels.filter(h => !h.added).length} skipped${d.cached ? " (cached scan)" : ""}`
+        document.getElementById("scanResults").innerHTML =
+          `<ul>${d.hotels.map(h => `<li>${h.added ? "✓" : "–"} ${esc(h.name)} <code>${esc(h.group)}/${esc(h.code)}</code> — ${esc(h.note)}</li>`).join("")}</ul>`
+        loadDb()
       })
       refreshAdmin()
       loadDb()

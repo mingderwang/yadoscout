@@ -3,7 +3,7 @@ import { Schema } from "effect"
 export const Source = Schema.Literals(["489pro"])
 export type Source = typeof Source.Type
 
-export const City = Schema.Literals(["tokyo", "osaka", "kyoto", "sapporo", "fukuoka", "nagoya", "sendai", "hiroshima", "naha", "kagoshima", "kumamoto", "toyama"])
+export const City = Schema.String
 export type City = typeof City.Type
 
 export const SearchQuery = Schema.Struct({

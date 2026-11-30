@@ -155,6 +155,41 @@ describe("Admin auth", () => {
   })
 })
 
+describe("City scan", () => {
+  test("scan requires login and returns verified hotels", async () => {
+    const denied = await app.handle(
+      new Request("http://localhost/api/cities/scan", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ city: "osaka" })
+      })
+    )
+    expect(denied.status).toBe(401)
+    process.env.ADMIN_PASSWORD = "test-secret-123"
+    const login = await app.handle(
+      new Request("http://localhost/api/admin/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ password: "test-secret-123" })
+      })
+    )
+    const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? ""
+    const res = await app.handle(
+      new Request("http://localhost/api/cities/scan", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ city: "osaka" })
+      })
+    )
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.city).toBe("osaka")
+    expect(Array.isArray(body.hotels)).toBe(true)
+    expect(typeof body.cached).toBe("boolean")
+    delete process.env.ADMIN_PASSWORD
+  }, 120000)
+})
+
 describe("Swagger", () => {
   test("serves UI and OpenAPI JSON with force param", async () => {
     expect((await get("/swagger")).status).toBe(200)

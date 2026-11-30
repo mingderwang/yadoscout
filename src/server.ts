@@ -3,6 +3,7 @@ import swagger from "@elysiajs/swagger"
 import { Elysia, t } from "elysia"
 import { priceHistory, searchPrices } from "./prices.ts"
 import { addProperty, readDir } from "./db.ts"
+import { scanCity } from "./scan.ts"
 import { ManagedRuntime, Effect, Layer } from "effect"
 import { createHash, timingSafeEqual } from "node:crypto"
 
@@ -86,11 +87,43 @@ export const app = new Elysia()
     detail: { tags: ["admin"], summary: "Admin logout" }
   })
   .get("/api/cities", async () => {
-    const dir = (await runDb(readDir())) as Record<string, Array<unknown>>
+    const dir = (await runDb(readDir())) as Record<
+      string,
+      Array<{ lat?: unknown; lng?: unknown }>
+    >
     return {
-      cities: Object.entries(dir).map(([city, props]) => ({ city, count: props.length }))
+      cities: Object.entries(dir).map(([city, props]) => {
+        const pts = props.filter(
+          (p) => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))
+        )
+        const center =
+          pts.length > 0
+            ? {
+                lat: pts.reduce((s, p) => s + Number(p.lat), 0) / pts.length,
+                lng: pts.reduce((s, p) => s + Number(p.lng), 0) / pts.length
+              }
+            : { lat: null, lng: null }
+        return { city, count: props.length, ...center }
+      })
     }
   })
+  .post(
+    "/api/cities/scan",
+    async ({ body, request }) => {
+      if (!isAdmin(request)) return json({ error: "admin login required" }, 401)
+      const city = String(body.city ?? "").trim().toLowerCase()
+      if (!city) return json({ error: "city is required" }, 400)
+      try {
+        return await runDb(scanCity(city))
+      } catch (e) {
+        return json({ error: String(e) }, 500)
+      }
+    },
+    {
+      body: t.Object({ city: t.String() }),
+      detail: { tags: ["admin"], summary: "Scan a city for 489pro hotels and cache them" }
+    }
+  )
   .get("/api/properties", async ({ query }) => {
     const dir = await runDb(readDir())
     const city = query.city ? String(query.city) : undefined

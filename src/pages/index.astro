@@ -1,11 +1,4 @@
 ---
-const cities = ["tokyo", "osaka", "kyoto", "sapporo", "fukuoka", "nagoya", "sendai", "hiroshima", "naha", "kagoshima", "kumamoto", "toyama"]
-const cityCenters: Record<string, [number, number]> = {
-  tokyo: [35.6762, 139.6503], osaka: [34.6937, 135.5023], kyoto: [35.0116, 135.7681],
-  sapporo: [43.0642, 141.3469], fukuoka: [33.5904, 130.4017], nagoya: [35.1815, 136.9064],
-  sendai: [38.2682, 140.8694], hiroshima: [34.3853, 132.4553], naha: [26.2124, 127.6792],
-  kagoshima: [31.5602, 130.5582], kumamoto: [32.8038, 130.7082], toyama: [36.6956, 137.2113]
-}
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 const today = iso(new Date())
 const tomorrow = iso(new Date(Date.now() + 86400000))
@@ -29,11 +22,11 @@ const tomorrow = iso(new Date(Date.now() + 86400000))
     <h2>Good deals these days</h2>
     <p>
       <label>City:
-        <select id="demoCity">
-          {cities.map(c => <option selected={c === "tokyo"}>{c}</option>)}
-        </select>
+        <input id="demoCity" placeholder="type a city (e.g. okayama)" value="tokyo" />
       </label>
+      <button id="demoGo" type="button">Search</button>
       <span id="demoMeta" style="color:#666"></span>
+      <div id="cityPresets" style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap"></div>
     </p>
     <p style="color:#666;font-size:.9em">Click a row to select a hotel, then use <b>Book online</b>.</p>
     <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse">
@@ -50,7 +43,8 @@ const tomorrow = iso(new Date(Date.now() + 86400000))
     <hr />
     <h2>Full search</h2>
     <form id="f" style="display:flex;gap:.5rem;flex-wrap:wrap">
-      <select name="city" required>{cities.map(c => <option>{c}</option>)}</select>
+      <input name="city" list="cityList" placeholder="city" required />
+      <datalist id="cityList"></datalist>
       <input type="date" name="checkIn" value={today} required />
       <label>Nights: <input type="number" name="nights" value="1" min="1" max="30" /></label>
       <label>Guests: <input type="number" name="guests" value="2" min="1" /></label>
@@ -113,12 +107,14 @@ const tomorrow = iso(new Date(Date.now() + 86400000))
         }
         if (pts.length) map.fitBounds(L.latLngBounds(pts.map(h => [h.lat, h.lng])).pad(0.3))
       }
-      // Japan overview: city pins, click to select
+      // Japan overview: city pins come from the server directory, click to select
       const japan = L.map("japanMap").setView([36.9, 138.25], 5)
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors" }).addTo(japan)
-      const CITY_CENTERS = { tokyo: [35.6762, 139.6503], osaka: [34.6937, 135.5023], kyoto: [35.0116, 135.7681], sapporo: [43.0642, 141.3469], fukuoka: [33.5904, 130.4017], nagoya: [35.1815, 136.9064], sendai: [38.2682, 140.8694], hiroshima: [34.3853, 132.4553], naha: [26.2124, 127.6792], kagoshima: [31.5602, 130.5582], kumamoto: [32.8038, 130.7082], toyama: [36.6956, 137.2113] }
       document.getElementById("resetMap").addEventListener("click", () => japan.setView([36.9, 138.25], 5))
-      for (const [city, ll] of Object.entries(CITY_CENTERS)) {
+      const CITY_CENTERS = {}
+      const pinCity = (city) => {
+        const ll = CITY_CENTERS[city]
+        if (!ll) return
         const m = L.marker(ll).addTo(japan).bindPopup(`<b>${esc(city)}</b><br>click to select`)
         m.on("click", async () => {
           syncCity(city)
@@ -144,16 +140,27 @@ const tomorrow = iso(new Date(Date.now() + 86400000))
         }
         if (pts.length) gmap.fitBounds(L.latLngBounds(pts.map(h => [h.lat, h.lng])).pad(0.3))
       }
-      // keep both city selects in sync; any change force-rechecks everywhere
+      // keep both city inputs in sync; any change force-rechecks everywhere
+      const selectCity = async (city) => {
+        city = String(city ?? "").trim().toLowerCase()
+        if (!city) return
+        syncCity(city)
+        await loadTop5(city, true)
+        await runFullSearch(true)
+        await loadHistory(city, true)
+      }
       const syncCity = (city) => {
         document.getElementById("demoCity").value = city
-        document.querySelector("form#f select[name=city]").value = city
+        document.querySelector("form#f input[name=city]").value = city
       }
-      document.querySelector("form#f select[name=city]").addEventListener("change", async (e) => {
-        syncCity(e.target.value)
-        await loadTop5(e.target.value, true)
-        await runFullSearch(true)
-        await loadHistory(e.target.value, true)
+      document.querySelector("form#f input[name=city]").addEventListener("change", async (e) => {
+        selectCity(e.target.value)
+      })
+      document.getElementById("demoGo").addEventListener("click", async () => {
+        selectCity(document.getElementById("demoCity").value)
+      })
+      document.getElementById("demoCity").addEventListener("keydown", async (e) => {
+        if (e.key === "Enter") selectCity(e.target.value)
       })
       // 1) Top 5 demo on city select (default: tomorrow → +1 night)
       const loadTop5 = async (city, force = true) => {
@@ -187,10 +194,7 @@ const tomorrow = iso(new Date(Date.now() + 86400000))
         drawGmap(top5)
       }
       document.getElementById("demoCity").addEventListener("change", async (e) => {
-        syncCity(e.target.value)
-        await loadTop5(e.target.value, true)
-        await runFullSearch(true)
-        await loadHistory(e.target.value, true)
+        selectCity(e.target.value)
       })
       const loadHistory = async (city, force = true) => {
         if (!city) return
@@ -228,11 +232,34 @@ const tomorrow = iso(new Date(Date.now() + 86400000))
         syncCity(e.target.city.value)
         await runFullSearch()
       })
-      // default city = Tokyo: load top deals + full search + history on open
-      syncCity("tokyo")
-      loadTop5("tokyo", false)
-      runFullSearch(false)
-      loadHistory("tokyo", false)
+      // city presets: big cities for one-tap use, plus every city in the server directory
+      const PRESETS = ["tokyo", "osaka", "kyoto", "sapporo", "fukuoka", "nagoya", "sendai", "hiroshima", "naha", "kagoshima", "kumamoto", "toyama"]
+      const boot = async () => {
+        const d = await (await fetch("/api/cities")).json()
+        const list = (d.cities ?? []).map(c => c.city)
+        const all = [...new Set([...PRESETS, ...list])]
+        document.getElementById("cityPresets").innerHTML = all
+          .map(c => `<button type="button" data-city="${esc(c)}">${esc(c)}</button>`)
+          .join("")
+        document.getElementById("cityPresets").addEventListener("click", async (e) => {
+          const b = e.target.closest("button[data-city]")
+          if (b) selectCity(b.dataset.city)
+        })
+        document.getElementById("cityList").innerHTML = all
+          .map(c => `<option value="${esc(c)}">`).join("")
+        for (const c of d.cities ?? []) {
+          if (c.lat != null && c.lng != null) {
+            CITY_CENTERS[c.city] = [c.lat, c.lng]
+            pinCity(c.city)
+          }
+        }
+        const def = list.includes("tokyo") ? "tokyo" : (list[0] ?? "tokyo")
+        syncCity(def)
+        loadTop5(def, false)
+        runFullSearch(false)
+        loadHistory(def, false)
+      }
+      boot()
     </script>
     <hr />
     <p style="text-align:center;color:#555;font-size:.9em">
