@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>YadoScout Admin</title></head>
+  <body style="font-family:system-ui;max-width:800px;margin:2rem auto;padding:0 1rem">
+    <p><a href="/">← back to YadoScout</a></p>
+    <h1>Admin — cities &amp; hotels</h1>
+    <div id="loginBox" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
+      <input id="adminPw" type="password" placeholder="admin password" autocomplete="current-password" />
+      <button id="loginBtn" type="button">Log in</button>
+      <button id="logoutBtn" type="button" style="display:none">Log out</button>
+      <span id="loginMsg" style="color:#555"></span>
+    </div>
+    <hr />
+    <h2>Add city / hotel</h2>
+    <p style="color:#666;font-size:.9em">Find a hotel's booking-page slug (the code in 489pro-x.com/en/GROUP/CODE/search/), then add it here. New city names are created automatically.</p>
+    <form id="add" style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <input name="city" placeholder="city (e.g. okayama)" required />
+      <input name="code" placeholder="code (e.g. hotel-abc)" required />
+      <input name="name" placeholder="hotel name" required />
+      <input name="lat" type="number" step="any" placeholder="lat" required />
+      <input name="lng" type="number" step="any" placeholder="lng" required />
+      <input name="group" placeholder="group (default s)" />
+      <button type="submit">Add</button>
+    </form>
+    <p id="addMsg" style="color:#555"></p>
+    <h2>Database</h2>
+    <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse">
+      <thead><tr><th>City</th><th>Hotels</th><th>Codes</th></tr></thead>
+      <tbody id="dbRows"><tr><td colspan="3">Loading…</td></tr></tbody>
+    </table>
+    <script>
+      const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))
+      const refreshAdmin = async () => {
+        const me = await (await fetch("/api/admin/me")).json()
+        const loggedIn = Boolean(me.admin)
+        document.getElementById("loginBtn").style.display = loggedIn ? "none" : ""
+        document.getElementById("adminPw").style.display = loggedIn ? "none" : ""
+        document.getElementById("logoutBtn").style.display = loggedIn ? "" : "none"
+        document.getElementById("add").style.display = loggedIn ? "" : "none"
+        document.getElementById("loginMsg").textContent = loggedIn
+          ? "logged in as admin"
+          : (me.configured ? "admin login required to add" : "ADMIN_PASSWORD not set on server")
+      }
+      document.getElementById("loginBtn").addEventListener("click", async () => {
+        const password = document.getElementById("adminPw").value
+        const res = await fetch("/api/admin/login", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ password })
+        })
+        const d = await res.json()
+        document.getElementById("loginMsg").textContent = res.ok ? "logged in" : `✗ ${d.error || "login failed"}`
+        document.getElementById("adminPw").value = ""
+        if (res.ok) refreshAdmin()
+      })
+      document.getElementById("logoutBtn").addEventListener("click", async () => {
+        await fetch("/api/admin/logout", { method: "POST" })
+        refreshAdmin()
+      })
+      const loadDb = async () => {
+        const d = await (await fetch("/api/properties")).json()
+        document.getElementById("dbRows").innerHTML = Object.entries(d)
+          .map(([city, props]) => `<tr><td>${esc(city)}</td><td>${props.length}</td><td>${props.map(p => esc(p.code)).join(", ")}</td></tr>`)
+          .join("") || `<tr><td colspan="3">No cities yet.</td></tr>`
+      }
+      document.getElementById("add").addEventListener("submit", async (e) => {
+        e.preventDefault()
+        const fd = new FormData(e.target)
+        const body = Object.fromEntries(fd)
+        body.lat = Number(body.lat); body.lng = Number(body.lng)
+        const res = await fetch("/api/properties", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+        const d = await res.json()
+        document.getElementById("addMsg").textContent = res.ok ? `✓ ${d.message}` : `✗ ${d.error || d}`
+        if (res.ok) { e.target.reset(); loadDb() }
+      })
+      refreshAdmin()
+      loadDb()
+    </script>
+  </body>
+</html>
