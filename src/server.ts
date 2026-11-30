@@ -2,6 +2,32 @@ import { cors } from "@elysiajs/cors"
 import swagger from "@elysiajs/swagger"
 import { Elysia, t } from "elysia"
 import { priceHistory, searchPrices } from "./prices.ts"
+import { addProperty, readDir } from "./db.ts"
+import { ManagedRuntime, Effect, Layer } from "effect"
+import { createHash, timingSafeEqual } from "node:crypto"
+
+const dbRuntime = ManagedRuntime.make(Layer.empty)
+const runDb = <A,>(eff: Effect.Effect<A>) => (dbRuntime as unknown as { runPromise: (e: Effect.Effect<A>) => Promise<A> }).runPromise(eff)
+
+// --- admin auth: single shared password, stateless signed cookie ---------
+const adminPassword = () => process.env.ADMIN_PASSWORD ?? ""
+const adminToken = () =>
+  createHash("sha256").update(`yadoscout:${adminPassword()}`).digest("hex")
+
+const safeEqual = (a: string, b: string) => {
+  const ab = Buffer.from(a, "utf8")
+  const bb = Buffer.from(b, "utf8")
+  return ab.length === bb.length && timingSafeEqual(ab, bb)
+}
+
+const isAdmin = (request: Request) => {
+  if (!adminPassword()) return false
+  const m = (request.headers.get("cookie") ?? "").match(/(?:^|;\s*)yado_admin=([^;]+)/)
+  return Boolean(m && safeEqual(decodeURIComponent(m[1]), adminToken()))
+}
+
+const adminCookie = (token: string, maxAge: number) =>
+  `yado_admin=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=${maxAge}; SameSite=Lax`
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
@@ -20,6 +46,83 @@ export const app = new Elysia()
   .get("/health", () => ({ ok: true }), {
     detail: { tags: ["prices"], summary: "Health check" }
   })
+  .get("/api/admin-check", () => ({ version: "admin-v1" }))
+  .get("/api/admin/me", ({ request }) => ({
+    admin: isAdmin(request),
+    configured: Boolean(adminPassword())
+  }), {
+    detail: { tags: ["admin"], summary: "Admin session status" }
+  })
+  .post(
+    "/api/admin/login",
+    async ({ body, request }) => {
+      void request
+      const pw = adminPassword()
+      if (!pw) return json({ error: "ADMIN_PASSWORD is not set on the server" }, 500)
+      if (!safeEqual(String(body.password ?? ""), pw))
+        return json({ error: "invalid password" }, 401)
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: {
+          "content-type": "application/json",
+          "Set-Cookie": adminCookie(adminToken(), 7 * 24 * 3600)
+        }
+      })
+    },
+    {
+      body: t.Object({ password: t.String() }),
+      detail: { tags: ["admin"], summary: "Admin login" }
+    }
+  )
+  .post("/api/admin/logout", () => {
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: {
+        "content-type": "application/json",
+        "Set-Cookie": adminCookie("", 0)
+      }
+    })
+  }, {
+    detail: { tags: ["admin"], summary: "Admin logout" }
+  })
+  .get("/api/cities", async () => {
+    const dir = (await runDb(readDir())) as Record<string, Array<unknown>>
+    return {
+      cities: Object.entries(dir).map(([city, props]) => ({ city, count: props.length }))
+    }
+  })
+  .get("/api/properties", async ({ query }) => {
+    const dir = await runDb(readDir())
+    const city = query.city ? String(query.city) : undefined
+    return city && dir[city] ? { [city]: dir[city] } : dir
+  })
+  .post(
+    "/api/properties",
+    async ({ body, request }) => {
+      if (!isAdmin(request)) return json({ error: "admin login required" }, 401)
+      const city = String(body.city ?? "")
+      const code = String(body.code ?? "").trim()
+      const name = String(body.name ?? "").trim()
+      const lat = Number(body.lat)
+      const lng = Number(body.lng)
+      const group = String(body.group ?? "s").trim() || "s"
+      if (!city || !code || !name || !Number.isFinite(lat) || !Number.isFinite(lng))
+        return json({ error: "city, code, name, lat, lng are required" }, 400)
+      const r = await runDb(addProperty(city, { code, name, lat, lng, group }))
+      return r.ok ? r : json(r.message, 400)
+    },
+    {
+      body: t.Object({
+        city: t.String(),
+        code: t.String(),
+        name: t.String(),
+        lat: t.Number(),
+        lng: t.Number(),
+        group: t.Optional(t.String())
+      }),
+      detail: { tags: ["admin"], summary: "Add a hotel (new city or existing)" }
+    }
+  )
   .get(
     "/api/prices",
     async ({ query }) => {

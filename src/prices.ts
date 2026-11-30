@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, ManagedRuntime, Schema } from "effect"
 import { City, HistoryResult, HotelHistory, HotelPrice, SearchQuery, SearchResult, Source, SourceStatus } from "./domain.ts"
 import { isFresh, readCache, writeCache } from "./cache.ts"
-import { PROPERTIES_489PRO } from "./properties.ts"
+import { readDir } from "./db.ts"
 
 type CityT = typeof City.Type
 type SourceT = typeof Source.Type
@@ -33,7 +33,8 @@ const fetch489pro = Effect.fn("fetch489pro")(function* (
   guests: number,
   smoking?: string
 ): Effect.fn.Return<{ hotels: Array<HotelT>; status: StatusT }, PriceError> {
-  const props = PROPERTIES_489PRO[city]
+  const dir = yield* readDir()
+  const props = (dir as Record<string, Array<{ code: string; name: string; lat: number; lng: number; group: string }>>)[city] ?? []
   if (props.length === 0) {
     return {
       hotels: [],
@@ -157,7 +158,9 @@ export class PriceService extends Context.Service<PriceService, {
         }
         const today = new Date().toISOString().slice(0, 10)
         const hotels: Array<typeof HotelHistory.Type> = []
-        for (const p of PROPERTIES_489PRO[city]) {
+        const dir2 = yield* readDir()
+        const histProps = (dir2 as Record<string, Array<{ code: string; name: string; lat: number; lng: number; group: string }>>)[city] ?? []
+        for (const p of histProps) {
           const dayResults = yield* Effect.all(
             Array.from({ length: 7 }, (_, i) => plusDays(today, i)).map((checkIn) =>
               Effect.map(fetch489pro(city, checkIn, nights, guests), (r) => ({

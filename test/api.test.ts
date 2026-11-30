@@ -99,6 +99,62 @@ describe("GET /api/prices", () => {
   })
 })
 
+describe("Admin auth", () => {
+  test("properties POST requires login, login/logout round-trips", async () => {
+    process.env.ADMIN_PASSWORD = "test-secret-123"
+    expect((await (await get("/api/admin/me")).json()).admin).toBe(false)
+    expect(
+      await get("/api/properties", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ city: "x", code: "y", name: "z", lat: 1, lng: 2 })
+      })
+    ).toBeDefined()
+    const denied = await app.handle(
+      new Request("http://localhost/api/properties", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ city: "x", code: "y", name: "z", lat: 1, lng: 2 })
+      })
+    )
+    expect(denied.status).toBe(401)
+    const bad = await app.handle(
+      new Request("http://localhost/api/admin/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ password: "nope" })
+      })
+    )
+    expect(bad.status).toBe(401)
+    const login = await app.handle(
+      new Request("http://localhost/api/admin/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ password: "test-secret-123" })
+      })
+    )
+    expect(login.status).toBe(200)
+    const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? ""
+    expect(cookie).toContain("yado_admin=")
+    const me = await app.handle(new Request("http://localhost/api/admin/me", { headers: { cookie } }))
+    expect((await me.json()).admin).toBe(true)
+    const code = `adm-${Date.now()}`
+    const added = await app.handle(
+      new Request("http://localhost/api/properties", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ city: "adm-city", code, name: "Adm Hotel", lat: 1, lng: 2 })
+      })
+    )
+    expect(added.status).toBe(200)
+    const logout = await app.handle(
+      new Request("http://localhost/api/admin/logout", { method: "POST", headers: { cookie } })
+    )
+    expect(logout.status).toBe(200)
+    delete process.env.ADMIN_PASSWORD
+  })
+})
+
 describe("Swagger", () => {
   test("serves UI and OpenAPI JSON with force param", async () => {
     expect((await get("/swagger")).status).toBe(200)
