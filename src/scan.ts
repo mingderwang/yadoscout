@@ -82,15 +82,25 @@ export interface ScannedHotel {
   note: string
 }
 
+export interface DiscoveryEngine {
+  name: string
+  ok: boolean
+  candidates: number
+  note: string
+}
+
 export const scanCity = Effect.fn("scan.scanCity")(function* (
-  cityRaw: string
-): Effect.fn.Return<{ city: string; hotels: Array<ScannedHotel>; cached: boolean; fetchedAt: string }> {
+  cityRaw: string,
+  force?: boolean
+): Effect.fn.Return<{ city: string; hotels: Array<ScannedHotel>; discovery: Array<DiscoveryEngine>; cached: boolean; fetchedAt: string }> {
   const city = cityRaw.toLowerCase().trim()
   const key = `scan:${city}`
-  const hit = yield* readCache(key).pipe(Effect.catch(() => Effect.succeed(null)))
-  if (hit && Date.now() - new Date(hit.fetchedAt).getTime() < 24 * 3600 * 1000) {
-    const data = hit.data as { city: string; hotels: Array<ScannedHotel>; fetchedAt?: string }
-    return { city: data.city, hotels: data.hotels, cached: true, fetchedAt: data.fetchedAt ?? hit.fetchedAt }
+  if (!force) {
+    const hit = yield* readCache(key).pipe(Effect.catch(() => Effect.succeed(null)))
+    if (hit && Date.now() - new Date(hit.fetchedAt).getTime() < 24 * 3600 * 1000) {
+      const data = hit.data as { city: string; hotels: Array<ScannedHotel>; discovery?: Array<DiscoveryEngine>; fetchedAt?: string }
+      return { city: data.city, hotels: data.hotels, discovery: data.discovery ?? [], cached: true, fetchedAt: data.fetchedAt ?? hit.fetchedAt }
+    }
   }
 
   // 1. discover candidate booking pages via site search (queries run concurrently)
@@ -100,15 +110,25 @@ export const scanCity = Effect.fn("scan.scanCity")(function* (
     { concurrency: 2 }
   )
   const seen = new Map<string, { group: string; code: string }>()
-  for (const html of pages) {
-    if (!html || html.includes("challenge to confirm")) continue // bot-wall page, no results
+  const discovery: Array<DiscoveryEngine> = []
+  for (const [i, html] of pages.entries()) {
+    if (!html) {
+      discovery.push({ name: `ddg-q${i + 1}`, ok: false, candidates: 0, note: "no response" })
+      continue
+    }
+    if (html.includes("challenge to confirm")) {
+      discovery.push({ name: `ddg-q${i + 1}`, ok: false, candidates: 0, note: "search engine is bot-walling this network — use the booking-URL fallback below" })
+      continue
+    }
+    let n = 0
     for (const m of html.matchAll(/489pro-x\.com\/en\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)/g)) {
       const group = m[1]
       const code = m[2]
       if (PAGE_NAMES.has(code) || PAGE_NAMES.has(group)) continue
       const id = `${group}/${code}`
-      if (!seen.has(id)) seen.set(id, { group, code })
+      if (!seen.has(id)) { seen.set(id, { group, code }); n++ }
     }
+    discovery.push({ name: `ddg-q${i + 1}`, ok: true, candidates: n, note: n > 0 ? "ok" : "no 489pro pages in results" })
   }
 
   // 2. verify each candidate against the live API, geocode, persist (concurrently)
@@ -131,8 +151,11 @@ export const scanCity = Effect.fn("scan.scanCity")(function* (
     { concurrency: 4 }
   )
 
-  const result = { city, hotels, cached: false, fetchedAt: new Date().toISOString() }
-  yield* writeCache(key, { city, hotels })
+  const result = { city, hotels, discovery, cached: false, fetchedAt: new Date().toISOString() }
+  // only cache productive scans — a blocked/empty discovery must not poison retries for 24h
+  if (hotels.length > 0 || discovery.some((d) => d.ok)) {
+    yield* writeCache(key, { city, hotels, discovery })
+  }
   return result
 })
 

@@ -85,7 +85,7 @@
         document.getElementById("scanResults").innerHTML = ""
         const res = await fetch("/api/cities/scan", {
           method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ city })
+          body: JSON.stringify({ city, force: true })
         })
         const d = await res.json()
         btn.disabled = false
@@ -93,11 +93,13 @@
           document.getElementById("scanMsg").textContent = `✗ ${d.error || "scan failed"}`
           return
         }
+        const blocked = (d.discovery ?? []).filter(x => !x.ok).map(x => x.note)
         document.getElementById("scanMsg").textContent =
-          `${d.city}: ${d.hotels.filter(h => h.added).length} added, ${d.hotels.filter(h => !h.added).length} skipped${d.cached ? " (cached scan)" : ""}`
+          `${d.city}: ${d.hotels.filter(h => h.added).length} added, ${d.hotels.filter(h => !h.added).length} skipped${d.cached ? " (cached scan)" : ""}${blocked.length ? " — " + blocked[0] : ""}`
         saveMyCity(d.city)
         document.getElementById("scanResults").innerHTML =
           `<ul>${d.hotels.map(h => `<li>${h.added ? "✓" : "–"} ${esc(h.name)} <code>${esc(h.group)}/${esc(h.code)}</code> — ${esc(h.note)}</li>`).join("")}</ul>`
+          + ((d.discovery ?? []).length ? `<p style="color:#666;font-size:.85em">discovery: ${d.discovery.map(x => `${esc(x.name)} ${x.ok ? `ok(${x.candidates})` : "blocked"}`).join(" · ")}</p>` : "")
         loadDb()
       })
       document.getElementById("urlBtn").addEventListener("click", async () => {

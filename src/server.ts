@@ -114,13 +114,13 @@ export const app = new Elysia()
       const city = String(body.city ?? "").trim().toLowerCase()
       if (!city) return json({ error: "city is required" }, 400)
       try {
-        return await runDb(scanCity(city))
+        return await runDb(scanCity(city, body.force === true))
       } catch (e) {
         return json({ error: String(e) }, 500)
       }
     },
     {
-      body: t.Object({ city: t.String() }),
+      body: t.Object({ city: t.String(), force: t.Optional(t.Boolean()) }),
       detail: { tags: ["admin"], summary: "Scan a city for 489pro hotels and cache them" }
     }
   )
