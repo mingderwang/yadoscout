@@ -190,6 +190,38 @@ describe("City scan", () => {
   }, 120000)
 })
 
+describe("Add from URL", () => {
+  test("add-url requires login and rejects bad URLs", async () => {
+    const denied = await app.handle(
+      new Request("http://localhost/api/cities/add-url", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ city: "osaka", url: "https://www.489pro-x.com/en/s/namba/search/" })
+      })
+    )
+    expect(denied.status).toBe(401)
+    process.env.ADMIN_PASSWORD = "test-secret-123"
+    const login = await app.handle(
+      new Request("http://localhost/api/admin/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ password: "test-secret-123" })
+      })
+    )
+    const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? ""
+    const bad = await app.handle(
+      new Request("http://localhost/api/cities/add-url", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ city: "osaka", url: "https://example.com/nope" })
+      })
+    )
+    expect(bad.status).toBe(200)
+    expect((await bad.json()).hotels[0].added).toBe(false)
+    delete process.env.ADMIN_PASSWORD
+  }, 60000)
+})
+
 describe("Swagger", () => {
   test("serves UI and OpenAPI JSON with force param", async () => {
     expect((await get("/swagger")).status).toBe(200)

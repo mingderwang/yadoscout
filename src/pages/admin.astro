@@ -19,6 +19,14 @@
       <span id="scanMsg" style="color:#555"></span>
     </div>
     <div id="scanResults" style="margin-top:.5rem"></div>
+    <h3>…or add from a booking URL</h3>
+    <p style="color:#666;font-size:.9em">If auto-scan finds nothing (search engines sometimes block servers), paste any 489pro-x booking-page URL from your browser — the server verifies it live and files it under the city.</p>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
+      <input id="urlCity" placeholder="city" style="width:8rem" />
+      <input id="urlBox" placeholder="https://www.489pro-x.com/en/…/…/search/" style="flex:1;min-width:16rem" />
+      <button id="urlBtn" type="button">Add URL</button>
+      <span id="urlMsg" style="color:#555"></span>
+    </div>
     <h2>Database</h2>
     <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse">
       <thead><tr><th>City</th><th>Hotels</th><th>Codes</th></tr></thead>
@@ -91,6 +99,25 @@
         document.getElementById("scanResults").innerHTML =
           `<ul>${d.hotels.map(h => `<li>${h.added ? "✓" : "–"} ${esc(h.name)} <code>${esc(h.group)}/${esc(h.code)}</code> — ${esc(h.note)}</li>`).join("")}</ul>`
         loadDb()
+      })
+      document.getElementById("urlBtn").addEventListener("click", async () => {
+        const city = document.getElementById("urlCity").value.trim().toLowerCase()
+        const url = document.getElementById("urlBox").value.trim()
+        if (!city || !url) return
+        const btn = document.getElementById("urlBtn")
+        btn.disabled = true
+        document.getElementById("urlMsg").textContent = "verifying…"
+        const res = await fetch("/api/cities/add-url", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ city, url })
+        })
+        const d = await res.json()
+        btn.disabled = false
+        const h = (d.hotels ?? [])[0]
+        document.getElementById("urlMsg").textContent = res.ok && h
+          ? (h.added ? `✓ ${h.name}` : `– ${h.note}`)
+          : `✗ ${d.error || "failed"}`
+        if (res.ok && h?.added) { document.getElementById("urlBox").value = ""; loadDb() }
       })
       refreshAdmin()
       loadDb()

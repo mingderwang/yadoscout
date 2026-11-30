@@ -3,7 +3,7 @@ import swagger from "@elysiajs/swagger"
 import { Elysia, t } from "elysia"
 import { priceHistory, searchPrices } from "./prices.ts"
 import { addProperty, readDir } from "./db.ts"
-import { scanCity } from "./scan.ts"
+import { addFromUrl, scanCity } from "./scan.ts"
 import { ManagedRuntime, Effect, Layer } from "effect"
 import { createHash, timingSafeEqual } from "node:crypto"
 
@@ -122,6 +122,23 @@ export const app = new Elysia()
     {
       body: t.Object({ city: t.String() }),
       detail: { tags: ["admin"], summary: "Scan a city for 489pro hotels and cache them" }
+    }
+  )
+  .post(
+    "/api/cities/add-url",
+    async ({ body, request }) => {
+      if (!isAdmin(request)) return json({ error: "admin login required" }, 401)
+      const city = String(body.city ?? "").trim().toLowerCase()
+      if (!city) return json({ error: "city is required" }, 400)
+      try {
+        return await runDb(addFromUrl(city, String(body.url ?? "")))
+      } catch (e) {
+        return json({ error: String(e) }, 500)
+      }
+    },
+    {
+      body: t.Object({ city: t.String(), url: t.String() }),
+      detail: { tags: ["admin"], summary: "Add one hotel from its booking-page URL (no search engine)" }
     }
   )
   .get("/api/properties", async ({ query }) => {
