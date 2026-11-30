@@ -1,10 +1,10 @@
 ---
-const cities = ["tokyo", "osaka", "kyoto", "sapporo", "fukuoka", "nagoya", "sendai", "hiroshima", "naha", "kagoshima", "kumamoto"]
+const cities = ["tokyo", "osaka", "kyoto", "sapporo", "fukuoka", "nagoya", "sendai", "hiroshima", "naha", "kagoshima", "kumamoto", "toyama"]
 const cityCenters: Record<string, [number, number]> = {
   tokyo: [35.6762, 139.6503], osaka: [34.6937, 135.5023], kyoto: [35.0116, 135.7681],
   sapporo: [43.0642, 141.3469], fukuoka: [33.5904, 130.4017], nagoya: [35.1815, 136.9064],
   sendai: [38.2682, 140.8694], hiroshima: [34.3853, 132.4553], naha: [26.2124, 127.6792],
-  kagoshima: [31.5602, 130.5582], kumamoto: [32.8038, 130.7082]
+  kagoshima: [31.5602, 130.5582], kumamoto: [32.8038, 130.7082], toyama: [36.6956, 137.2113]
 }
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 const today = iso(new Date())
@@ -116,7 +116,7 @@ const tomorrow = iso(new Date(Date.now() + 86400000))
       // Japan overview: city pins, click to select
       const japan = L.map("japanMap").setView([36.9, 138.25], 5)
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors" }).addTo(japan)
-      const CITY_CENTERS = { tokyo: [35.6762, 139.6503], osaka: [34.6937, 135.5023], kyoto: [35.0116, 135.7681], sapporo: [43.0642, 141.3469], fukuoka: [33.5904, 130.4017], nagoya: [35.1815, 136.9064], sendai: [38.2682, 140.8694], hiroshima: [34.3853, 132.4553], naha: [26.2124, 127.6792], kagoshima: [31.5602, 130.5582], kumamoto: [32.8038, 130.7082] }
+      const CITY_CENTERS = { tokyo: [35.6762, 139.6503], osaka: [34.6937, 135.5023], kyoto: [35.0116, 135.7681], sapporo: [43.0642, 141.3469], fukuoka: [33.5904, 130.4017], nagoya: [35.1815, 136.9064], sendai: [38.2682, 140.8694], hiroshima: [34.3853, 132.4553], naha: [26.2124, 127.6792], kagoshima: [31.5602, 130.5582], kumamoto: [32.8038, 130.7082], toyama: [36.6956, 137.2113] }
       document.getElementById("resetMap").addEventListener("click", () => japan.setView([36.9, 138.25], 5))
       for (const [city, ll] of Object.entries(CITY_CENTERS)) {
         const m = L.marker(ll).addTo(japan).bindPopup(`<b>${esc(city)}</b><br>click to select`)

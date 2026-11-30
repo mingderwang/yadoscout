@@ -38,7 +38,9 @@ export const PROPERTIES_489PRO: Record<typeof City.Type, Array<Property>> = {
   sapporo: [
     { code: "relief-sapporo", name: "Hotel Relief Sapporo Susukino", lat: 43.0509, lng: 141.3555, group: "s" },
     { code: "air-terminal-hotel", name: "Air Terminal Hotel", lat: 42.6981, lng: 141.6924, group: "s" },
-    { code: "noboribetsu-grand-hotel", name: "Noboribetsu Grand Hotel", lat: 42.4948853, lng: 141.1436714, group: "s" }
+    { code: "noboribetsu-grand-hotel", name: "Noboribetsu Grand Hotel", lat: 42.4948853, lng: 141.1436714, group: "s" },
+    { code: "kangetsuen", name: "Kangetsuen (Tokachigawa Onsen)", lat: 42.9329621, lng: 143.2961483, group: "s" },
+    { code: "mzn", name: "Mizno Hotel (Furano)", lat: 43.3469008, lng: 142.3916593, group: "s" }
   ],
   fukuoka: [
     { code: "halrotto-fukuokahakata", name: "Hotel Halrotto Fukuoka Hakata", lat: 33.5878, lng: 130.4251, group: "s" },
@@ -65,5 +67,8 @@ export const PROPERTIES_489PRO: Record<typeof City.Type, Array<Property>> = {
   ],
   kumamoto: [
     { code: "workershotel-kumamotoozu", name: "Workershotel Kumamoto Ozu", lat: 32.8780387, lng: 130.8686119, group: "workershotel" }
+  ],
+  toyama: [
+    { code: "toyama-kintarouonsen", name: "Hokuriku Toyama Kintaro Onsen Hotel", lat: 36.7008462, lng: 137.2128647, group: "s" }
   ]
 }
