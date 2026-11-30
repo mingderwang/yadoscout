@@ -237,7 +237,9 @@ const tomorrow = iso(new Date(Date.now() + 86400000))
       const boot = async () => {
         const d = await (await fetch("/api/cities")).json()
         const list = (d.cities ?? []).map(c => c.city)
-        const all = [...new Set([...PRESETS, ...list])]
+        let mine = []
+        try { mine = JSON.parse(decodeURIComponent(document.cookie.match(/(?:^|;\s*)yado_cities=([^;]+)/)?.[1] ?? "[]")) } catch { mine = [] }
+        const all = [...new Set([...PRESETS, ...list, ...mine])]
         document.getElementById("cityPresets").innerHTML = all
           .map(c => `<button type="button" data-city="${esc(c)}">${esc(c)}</button>`)
           .join("")

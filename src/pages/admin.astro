@@ -52,6 +52,16 @@
         await fetch("/api/admin/logout", { method: "POST" })
         refreshAdmin()
       })
+      const getMyCities = () => {
+        try { return JSON.parse(decodeURIComponent(document.cookie.match(/(?:^|;\s*)yado_cities=([^;]+)/)?.[1] ?? "[]")) } catch { return [] }
+      }
+      const saveMyCity = (city) => {
+        const mine = getMyCities()
+        if (!mine.includes(city)) {
+          mine.push(city)
+          document.cookie = `yado_cities=${encodeURIComponent(JSON.stringify(mine))}; Path=/; Max-Age=31536000; SameSite=Lax`
+        }
+      }
       const loadDb = async () => {
         const d = await (await fetch("/api/properties")).json()
         document.getElementById("dbRows").innerHTML = Object.entries(d)
@@ -77,6 +87,7 @@
         }
         document.getElementById("scanMsg").textContent =
           `${d.city}: ${d.hotels.filter(h => h.added).length} added, ${d.hotels.filter(h => !h.added).length} skipped${d.cached ? " (cached scan)" : ""}`
+        saveMyCity(d.city)
         document.getElementById("scanResults").innerHTML =
           `<ul>${d.hotels.map(h => `<li>${h.added ? "✓" : "–"} ${esc(h.name)} <code>${esc(h.group)}/${esc(h.code)}</code> — ${esc(h.note)}</li>`).join("")}</ul>`
         loadDb()
