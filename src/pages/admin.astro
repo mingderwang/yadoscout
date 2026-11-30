@@ -28,7 +28,7 @@
       <thead><tr><th>City</th><th>Hotels</th><th>Codes</th></tr></thead>
       <tbody id="dbRows"><tr><td colspan="3">Loading…</td></tr></tbody>
     </table>
-    <script>
+    <script is:inline>
       const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))
       const refreshAdmin = async () => {
         const me = await (await fetch("/api/admin/me")).json()
